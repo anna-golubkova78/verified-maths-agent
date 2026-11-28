@@ -70,3 +70,18 @@ def test_agent_fixes_a_wrong_step():
     good = dict(base, steps=[{"rule": "chain rule", "expr": "4*(3*x+1)**3*3"}, {"rule": "simplify", "expr": "12*(3*x+1)**3"}])
     ex = make_exercise(Fake([bad, good]), "differentiation", "chain rule")
     assert ex.status == "fixed" and ex.steps_ok is True and "worked solution" in ex.feedback_log[0]
+
+
+def test_substitution_inside_derivative_and_equation():
+    d = {"expression": "(2*x + 1)**3", "answer": "6*(2*x+1)**2", "steps": [
+        {"rule": "let u = 2*x + 1", "expr": "Derivative(u**3, x)"},
+        {"rule": "chain rule", "expr": "3*u**2 * Derivative(2*x + 1, x)"},
+        {"rule": "simplify", "expr": "6*(2*x + 1)**2"}]}
+    assert check_steps("differentiation", d)[2] == [True, True, True]
+    e = {"equation": "exp(2*x) - 5*exp(x) + 6 = 0", "interval": None, "answer": ["log(2)", "log(3)"], "steps": [
+        {"rule": "let u = exp(x)", "expr": "u**2 - 5*u + 6 = 0"},
+        {"rule": "factorise", "expr": "(u - 2)*(u - 3) = 0"},
+        {"rule": "take logs", "expr": "x = log(2) | x = log(3)"}]}
+    assert check_steps("equations", e)[2] == [True, True, True]
+    e["steps"][-1]["expr"] = "x = log(2) or x = log(5)"
+    assert check_steps("equations", e)[0] is False

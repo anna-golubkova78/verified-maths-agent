@@ -40,22 +40,31 @@ same solutions. A wrong step is sent back to the model like a wrong answer.
 
 ## Results
 
-First evaluation (28 Nov 2026): 9 exercises, 3 per topic, mixed techniques and difficulty, model `gemini-3.5-flash-lite`
-(the larger Gemini models were overloaded that day).
+Two small evaluation runs on 28 Nov 2026, each 9 exercises (3 per topic, mixed techniques and difficulty), model
+`gemini-3.5-flash-lite` (the larger Gemini models were overloaded that day).
+
+**Run 2 (with step-by-step checking):**
 
 | Topic | Exercises | Correct on 1st try | Fixed by agent | Rejected |
 |---|---|---|---|---|
 | Differentiation | 3 | 3 | 0 | 0 |
 | Integration | 3 | 2 | 1 | 0 |
-| Equations | 3 | 2 | 1 | 0 |
-| **Total** | **9** | **7** | **2** | **0** |
+| Equations | 3 | 3 | 0 | 0 |
+| **Total** | **9** | **8** | **1** | **0** |
 
-- All 9 exercises ended with a verified answer; 2 of 9 first drafts had to be corrected.
-- **Maths error caught:** for 2 sin²x + cos x − 1 = 0 on [0, 2π] the model first gave x = π/3, which does not satisfy the equation. After the feedback it returned the correct set {0, 2π/3, 4π/3, 2π}.
-- **Technique check:** one "integration by parts" request first produced a question that did not need by parts; the agent replaced it with ∫x ln x dx.
-- Observed weakness: answers are correct but not always simplified (e.g. `log(3)/log(3)` instead of `1`).
+- All 9 final answers verified; all 9 worked solutions verified step by step (7 during the run; the other 2 used a
+  "let u = …" substitution inside a derivative or an equation, which the checker supported only after an update the
+  same evening; they were re-checked from the saved output in `results/`).
+- The one correction: a request for integration by parts first produced a question that did not need by parts.
 
-The sample is small; the next step is a larger run (`python evaluate.py`, 30 exercises) and comparing models. Full output: [`results/`](results/).
+**Errors caught across both runs:**
+- **Wrong solution:** for 2 sin²x + cos x − 1 = 0 on [0, 2π] the model first gave x = π/3, which does not satisfy
+  the equation. After the feedback it returned the correct set {0, 2π/3, 4π/3, 2π}.
+- **Wrong technique:** twice, a "by parts" request produced a question that could be solved without it.
+- **Observed weakness:** answers are correct but not always simplified (e.g. `log(3)/log(3)` instead of `1`);
+  the web interface simplifies them for display.
+
+The samples are small; the next step is a larger run (`python evaluate.py`, 30 exercises) and comparing models.
 
 ## Run it
 
@@ -77,7 +86,6 @@ python -m pytest              # offline tests of the checkers and the agent loop
 - Only topics with a checkable answer: proofs, word problems and graph sketching are out of scope.
 - The checker confirms the *answer*; it does not check that the question text matches the expression, or that the answer is fully simplified.
 - Technique rules are heuristics and exist for five techniques so far.
-- The first evaluation above was run before step checking was added.
 - Next: more topics (partial fractions, differential equations, binomial expansion), mark schemes with method marks, and a simple web interface for students.
 
 ## About this project

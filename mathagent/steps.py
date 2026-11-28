@@ -10,6 +10,8 @@ A step is True (checked, correct), False (wrong) or None (could not be checked a
 """
 from __future__ import annotations
 
+import re
+
 import sympy as sp
 from sympy.parsing.sympy_parser import parse_expr
 
@@ -44,10 +46,17 @@ def parse_step_equation(text: str, evaluate: bool = True):
 
 
 def _substitution(item: dict):
-    sub = item.get("substitution")
-    if not sub:
-        return None
-    return parse(str(sub).split("=")[-1])
+    """u = g(x): from the 'substitution' field, or from a step label like 'let u = 2*x + 1'."""
+    candidates = [item.get("substitution")] + [st.get("rule") for st in item.get("steps") or []
+                                                if isinstance(st, dict)]
+    for text in candidates:
+        m = re.search(r"\bu\s*=\s*(.+)", str(text or ""))
+        if m:
+            try:
+                return parse(m.group(1))
+            except CheckError:
+                continue
+    return None
 
 
 def _finite_solutions(expr, domain):
@@ -77,9 +86,24 @@ def check_steps(topic: str, item: dict):
         if topic == "equations":
             domain, _, _ = equation_domain(item)
             true = _finite_solutions(_parse_equation(item.get("equation")), domain)
+            g_eq = _substitution(item)
             for i, st in enumerate(steps, 1):
                 if true is None:
                     flags.append(None)
+                    continue
+                parts = re.split(r"\s*(?:\||\bor\b|,)\s*", str(st["expr"]))
+                if len(parts) > 1:  # a final step like "x = log(2) or x = log(3)"
+                    try:
+                        vals = [complex(parse(p_.split("=")[-1], allow_x=False).evalf()) for p_ in parts]
+                    except CheckError:
+                        flags.append(None)
+                        continue
+                    same = (all(any(_close(a, b) for b in vals) for a in true)
+                            and all(any(_close(b, a) for a in true) for b in vals))
+                    if not same:
+                        return False, (f"Step {i} ('{st.get('rule', '')}') does not list exactly "
+                                       f"the solutions of the equation."), flags + [False]
+                    flags.append(True)
                     continue
                 try:
                     lhs, rhs = parse_step_equation(st["expr"])
@@ -87,8 +111,10 @@ def check_steps(topic: str, item: dict):
                     flags.append(None)
                     continue
                 if lhs.has(u) or rhs.has(u):
-                    flags.append(None)
-                    continue
+                    if g_eq is None:
+                        flags.append(None)
+                        continue
+                    lhs, rhs = lhs.subs(u, g_eq), rhs.subs(u, g_eq)
                 step_expr = lhs - rhs
                 original = _parse_equation(item.get("equation"))
                 # SymPy's solver sometimes misses roots, so compare in both directions numerically:
@@ -108,10 +134,11 @@ def check_steps(topic: str, item: dict):
             for i, st in enumerate(steps, 1):
                 e = parse_step(st["expr"])
                 if e.has(u):
-                    if g is None or topic != "integration":
+                    if g is None:
                         flags.append(None)
                         continue
-                    e = e.doit().subs(u, g)
+                    # integration: integrate in u first; differentiation: replace u by g(x) first
+                    e = e.doit().subs(u, g) if topic == "integration" else e.subs(u, g)
                 e = e.doit()
                 ok = equivalent(e, target) if topic == "differentiation" else equivalent(sp.diff(e, x), f)
                 if not ok:
